@@ -140,13 +140,12 @@ class BoardSlicer:
 
         return h_lines, v_lines
 
-    def slice_board(self, image_path):
-        img = cv2.imread(image_path)
-        if img is None:
-            raise ValueError(f"Não foi possível carregar: {image_path}")
-
-        height, width = img.shape[:2]
-
+    def slice_board_from_image(self, img):
+        """
+        Fatia um array de imagem OpenCV já carregado em memória em 64 tiles.
+        Útil quando o chamador já fez algum pré-processamento (ex.: upscale) antes
+        de passar a imagem — evita salvar em disco só para recarregar.
+        """
         # 1. Detectar o grid (Nível 1, com escalada para Nível 2 se preciso)
         h_lines, v_lines = self.detect_grid(img)
 
@@ -186,6 +185,13 @@ class BoardSlicer:
             self._save_grid_overlay(img, h_lines, v_lines)
 
         return tiles
+
+    def slice_board(self, image_path):
+        """Carrega a imagem do disco e delega ao slice_board_from_image."""
+        img = cv2.imread(image_path)
+        if img is None:
+            raise ValueError(f"Não foi possível carregar: {image_path}")
+        return self.slice_board_from_image(img)
 
     def _save_grid_overlay(self, img, h_lines, v_lines):
         """Salva a imagem original com as 9+9 linhas desenhadas (debug)."""

@@ -58,11 +58,29 @@ MAP_BLACK = {
 # Helpers                                                             #
 # ------------------------------------------------------------------ #
 
+MIN_BOARD_PX = 640  # largura/altura mínima antes de fatiar (tiles de ~80px)
+
+
 def _list_images(folder):
     imgs = []
     for ext in ("*.png", "*.jpg", "*.jpeg", "*.webp"):
         imgs += glob.glob(os.path.join(folder, ext))
     return sorted(imgs)
+
+
+def _upscale_if_small(img):
+    """
+    Se a imagem-fonte for menor que MIN_BOARD_PX em qualquer dimensão, amplia
+    proporcionalmente usando Lanczos (melhor interpolador para formas geométricas
+    como hachura e contornos de peças). Imagens já grandes não são alteradas.
+    """
+    h, w = img.shape[:2]
+    if max(h, w) >= MIN_BOARD_PX:
+        return img
+    scale = MIN_BOARD_PX / max(h, w)
+    new_w, new_h = int(round(w * scale)), int(round(h * scale))
+    return cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+
 
 def is_dark_square(coord):
     files = "abcdefgh"
@@ -88,7 +106,12 @@ def populate_auto(images, piece_map, perspective_label, slicer):
         print(f"  [{perspective_label}] {diagram_name}...", end=" ", flush=True)
 
         try:
-            squares = slicer.slice_board(img_path)
+            src = cv2.imread(img_path)
+            if src is None:
+                print("ERRO: não foi possível carregar a imagem")
+                continue
+            src = _upscale_if_small(src)
+            squares = slicer.slice_board_from_image(src)
 
             # Controle de amostras para classes abundantes (peão e vazia)
             samples_taken = {
@@ -145,7 +168,12 @@ def populate_manual(slicer):
         print(f"  [manual] {diagram_name}...", end=" ", flush=True)
 
         try:
-            squares = slicer.slice_board(img_path)
+            src = cv2.imread(img_path)
+            if src is None:
+                print("ERRO: não foi possível carregar a imagem")
+                continue
+            src = _upscale_if_small(src)
+            squares = slicer.slice_board_from_image(src)
             diagram_folder = os.path.join(OUTPUT_DIR, diagram_name)
             os.makedirs(diagram_folder, exist_ok=True)
 
