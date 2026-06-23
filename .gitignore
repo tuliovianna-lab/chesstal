@@ -1,0 +1,40 @@
+# === Pastas de Dados Locais e Privadas ===
+/local/
+
+# === Dependências e Ambientes Virtuais ===
+.venv/
+venv/
+ENV/
+env/
+
+# === Python Cache ===
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pyd
+.pytest_cache/
+.mypy_cache/
+
+# === Distribuição e Empacotamento ===
+build/
+dist/
+downloads/
+eggs/
+.eggs/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# === Frontend (Node / Vite) ===
+**/node_modules/
+/frontend/dist/
+.eslintcache
+*.local
+
+# === Configurações de IDE e SO ===
+.vscode/
+.idea/
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store

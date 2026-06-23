@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    
+    <!-- Importação de fonte profissional do Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <title>Chess Scanner - Reconhecedor de Diagramas</title>
+  </head>
+  <body>
+    <div class="app-container">
+      <header class="app-header">
+        <div class="logo-container">
+          <span class="logo-icon">♔</span>
+          <h1>Chess Scanner</h1>
+        </div>
+        <p class="subtitle">Transforme imagens de diagramas de xadrez em códigos FEN de forma instantânea</p>
+      </header>
+
+      <main class="main-content">
+        <!-- Coluna da Esquerda: Upload e Configurações -->
+        <section class="control-panel">
+          <div class="card upload-card">
+            <h2>1. Enviar Diagrama</h2>
+            <div class="dropzone" id="dropzone">
+              <input type="file" id="file-input" accept="image/png, image/jpeg, image/jpg, image/webp" style="display: none;" />
+              <div class="dropzone-prompt">
+                <span class="upload-icon">📷</span>
+                <p class="dropzone-text">Arraste a imagem do diagrama aqui ou <strong>procure no computador</strong></p>
+                <span class="file-limits">Formatos aceitos: PNG, JPG, JPEG, WEBP</span>
+              </div>
+              <div class="preview-container" id="preview-container" style="display: none;">
+                <img id="image-preview" src="#" alt="Preview do diagrama" />
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-remove-image">Remover Imagem</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card options-card" id="options-card">
+            <h2>2. Configurações Adicionais</h2>
+            
+            <div class="form-group">
+              <label>Lance das</label>
+              <div class="radio-group">
+                <label class="radio-label">
+                  <input type="radio" name="active_color" value="w" checked />
+                  <span class="radio-button">Brancas (w)</span>
+                </label>
+                <label class="radio-label">
+                  <input type="radio" name="active_color" value="b" />
+                  <span class="radio-button">Pretas (b)</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Direitos de Roque (Castling)</label>
+              <div class="checkbox-grid">
+                <label class="checkbox-label">
+                  <input type="checkbox" name="castling" value="K" checked />
+                  <span>Brancas - Ala do Rei (K)</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" name="castling" value="Q" checked />
+                  <span>Brancas - Ala da Dama (Q)</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" name="castling" value="k" checked />
+                  <span>Pretas - Ala do Rei (k)</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" name="castling" value="q" checked />
+                  <span>Pretas - Ala da Dama (q)</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="en-passant">Casa de Captura En Passant (se houver)</label>
+              <input type="text" id="en-passant" placeholder="Ex: e3, f6 ou deixe em branco" maxlength="2" />
+            </div>
+
+            <button type="button" class="btn btn-primary w-full" id="btn-scan" disabled>
+              Digitalizar Tabuleiro
+            </button>
+          </div>
+        </section>
+
+        <!-- Coluna da Direita: Tabuleiro e FEN -->
+        <section class="preview-panel">
+          <div class="card board-card">
+            <div class="board-header">
+              <h2>Tabuleiro Digital</h2>
+              <div class="board-controls">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-flip-board" title="Girar perspectiva do tabuleiro">
+                  🔄 Girar Tabuleiro
+                </button>
+              </div>
+            </div>
+            
+            <div class="board-container-wrapper">
+              <!-- O tabuleiro gráfico do cm-chessboard será montado aqui -->
+              <div id="board" class="chessboard"></div>
+              
+              <!-- Loader de Processamento -->
+              <div class="loader-overlay" id="loader-overlay" style="display: none;">
+                <div class="spinner"></div>
+                <p>Analisando posições com Inteligência Artificial...</p>
+              </div>
+            </div>
+
+            <div class="fen-output-container">
+              <label for="fen-string">Código FEN Resultante:</label>
+              <div class="fen-input-wrapper">
+                <input type="text" id="fen-string" readonly value="8/8/8/8/8/8/8/8 w - - 0 1" />
+                <button type="button" class="btn btn-primary" id="btn-copy-fen">Copiar FEN</button>
+              </div>
+              <p class="toast-message" id="toast-message">Copiado para a área de transferência!</p>
+            </div>
+            
+            <div class="error-container" id="error-container" style="display: none;">
+              <span class="error-icon">⚠️</span>
+              <p class="error-message" id="error-message">Erro ao processar o diagrama.</p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <p>Chess Scanner v1.0.0 — Desenvolvido com Python (FastAPI + TensorFlow CNN) e TypeScript (Vite + cm-chessboard) sob Licença MIT.</p>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
