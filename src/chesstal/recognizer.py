@@ -22,10 +22,12 @@ class PieceRecognizer:
     """
     
     def __init__(self):
-        # Mapeamento de pasta para código FEN
+        # Mapeamento de pasta (nome da classe) para código FEN.
+        # Convenção do dataset sintético: wp/wn/wb/wr/wq/wk (brancas) e
+        # bp/bn/bb/br/bq/bk (pretas), tudo minúsculo, sem underscore.
         self.folder_to_fen = {
-            "w_P": "P", "w_N": "N", "w_B": "B", "w_R": "R", "w_Q": "Q", "w_K": "K",
-            "b_p": "p", "b_n": "n", "b_b": "b", "b_r": "r", "b_q": "q", "b_k": "k",
+            "wp": "P", "wn": "N", "wb": "B", "wr": "R", "wq": "Q", "wk": "K",
+            "bp": "p", "bn": "n", "bb": "b", "br": "r", "bq": "q", "bk": "k",
             "empty": ""
         }
         

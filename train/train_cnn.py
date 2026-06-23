@@ -1,6 +1,19 @@
 """
-TREINADOR CNN - Reconhecimento de Peças de Xadrez
-Usa Keras/TensorFlow para criar uma rede neural convolucional.
+TREINADOR CNN — Reconhecimento de Peças de Xadrez (multiestilo)
+
+Rede neural convolucional (CNN) em Keras 3 / TensorFlow que classifica casas
+individuais de tabuleiro em 13 classes (12 peças + vazio), em escala de cinza.
+
+Novidades desta versão:
+- Lê o dataset JÁ DIVIDIDO em local/dataset/train/ e local/dataset/val/ (split
+  determinístico feito pelo gerador sintético — não embaralhamos treino e validação).
+- Pipeline de augmentation (aumento de dados) embutido como primeiras camadas do
+  modelo. Essas camadas só agem durante o treino; na inferência (predict) elas viram
+  passagem direta (no-op). Por isso o recognizer NÃO precisa de nenhuma mudança.
+- Callbacks: EarlyStopping (parada antecipada), ReduceLROnPlateau (reduz a taxa de
+  aprendizado em platô) e ModelCheckpoint (salva a melhor época).
+- BatchNormalization entre blocos convolucionais (estabiliza e acelera o treino).
+- Idioma moderno do Keras 3: `keras.Input(shape=...)` em vez de `input_shape=`.
 """
 
 import os
@@ -8,171 +21,216 @@ import cv2
 import numpy as np
 import pickle
 
-# TensorFlow/Keras imports
-import tensorflow as tf
-from tensorflow.keras import layers, models
-from tensorflow.keras.utils import to_categorical
-from sklearn.model_selection import train_test_split
+import keras
+from keras import layers
 from sklearn.preprocessing import LabelEncoder
 
 # === CONFIGURAÇÕES ===
-# Caminhos definidos de forma relativa à raiz do projeto
-ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATASET_DIR = os.path.join(ROOT_DIR, "local", "dataset")
-MODEL_PATH = os.path.join(ROOT_DIR, "src", "chesstal", "models", "modelo_cnn.keras")
+ROOT_DIR     = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATASET_DIR  = os.path.join(ROOT_DIR, "local", "dataset")
+TRAIN_DIR    = os.path.join(DATASET_DIR, "train")
+VAL_DIR      = os.path.join(DATASET_DIR, "val")
+MODEL_PATH   = os.path.join(ROOT_DIR, "src", "chesstal", "models", "modelo_cnn.keras")
 ENCODER_PATH = os.path.join(ROOT_DIR, "src", "chesstal", "models", "label_encoder_cnn.pkl")
 
-IMG_SIZE = 64  # CNN se beneficia de imagens maiores que SVM
+IMG_SIZE   = 64    # lado do tile em pixels (a CNN opera em 64x64 grayscale)
+BATCH_SIZE = 32
+EPOCHS     = 60    # teto; a parada antecipada normalmente encerra bem antes
+SEED       = 42
 
-def load_dataset():
+keras.utils.set_random_seed(SEED)
+
+
+# ------------------------------------------------------------------ #
+# Carregamento do dataset (respeitando o split pronto)               #
+# ------------------------------------------------------------------ #
+
+def load_split(split_dir, split_name):
     """
-    Carrega todas as imagens do dataset e retorna arrays numpy.
+    Carrega todas as imagens de um diretório de split (train/ ou val/) em arrays
+    numpy. Espera a estrutura <split_dir>/<classe>/<imagem>.png.
+
+    Retorna: (X, y) onde X tem shape [N, 64, 64, 1] normalizado em 0–1 e y é um
+    array de nomes de classe (strings).
     """
-    X = []
-    y = []
-    
-    print("Carregando dataset...")
-    
-    for class_name in os.listdir(DATASET_DIR):
-        class_path = os.path.join(DATASET_DIR, class_name)
-        
+    X, y = [], []
+    print(f"\nCarregando '{split_name}' de {split_dir} ...")
+
+    if not os.path.isdir(split_dir):
+        raise FileNotFoundError(f"Diretório não encontrado: {split_dir}")
+
+    for class_name in sorted(os.listdir(split_dir)):
+        class_path = os.path.join(split_dir, class_name)
         if not os.path.isdir(class_path):
             continue
-        
+
         count = 0
         for img_name in os.listdir(class_path):
             img_path = os.path.join(class_path, img_name)
-            
-            # Carrega em escala de cinza
             img = cv2.imread(img_path, cv2.IMREAD_GRAYSCALE)
-            
             if img is None:
                 continue
-            
-            # Redimensiona
-            img_resized = cv2.resize(img, (IMG_SIZE, IMG_SIZE))
-            
-            # Normaliza para 0-1 (importante para redes neurais)
-            img_normalized = img_resized.astype('float32') / 255.0
-            
-            X.append(img_normalized)
+            img = cv2.resize(img, (IMG_SIZE, IMG_SIZE))
+            X.append(img.astype("float32") / 255.0)
             y.append(class_name)
             count += 1
-        
-        print(f"  {class_name}: {count} imagens")
-    
-    # Converte para numpy arrays
-    X = np.array(X)
+
+        print(f"  {class_name:6s}: {count} imagens")
+
+    X = np.array(X).reshape(-1, IMG_SIZE, IMG_SIZE, 1)
     y = np.array(y)
-    
-    # Adiciona dimensão de canal (CNN espera shape [batch, height, width, channels])
-    X = X.reshape(-1, IMG_SIZE, IMG_SIZE, 1)
-    
-    print(f"\nDataset carregado: {len(X)} imagens, {len(set(y))} classes")
+    print(f"  -> {len(X)} imagens no split '{split_name}'")
     return X, y
+
+
+# ------------------------------------------------------------------ #
+# Pipeline de augmentation                                            #
+# ------------------------------------------------------------------ #
+
+def build_augmentation():
+    """
+    Monta as camadas de aumento de dados (data augmentation). Só atuam no treino;
+    no predict são neutras. Todas as transformações aqui são SEGURAS — não mudam a
+    classe da peça nem sua cor:
+
+    - RandomTranslation/RandomZoom: simulam recorte imperfeito do slicer (a casa pode
+      vir ligeiramente deslocada ou com sobra de borda na produção).
+    - RandomBrightness/RandomContrast: cobrem variações de iluminação e contraste
+      entre temas e capturas de tela.
+    - GaussianNoise: simula ruído de compressão (JPEG) e de digitalização.
+
+    NÃO incluímos inversão de cores (trocaria peça branca↔preta) nem flip vertical
+    (peça de cabeça para baixo) — mudariam o rótulo.
+
+    Hachura e baixa resolução NÃO precisam de augmentation: já estão nativamente no
+    dataset (tabuleiro 'newspaper' e simulação de baixa-res do gerador sintético).
+    """
+    return keras.Sequential(
+        [
+            layers.RandomTranslation(0.06, 0.06, fill_mode="reflect"),
+            layers.RandomZoom(0.08, fill_mode="reflect"),
+            layers.RandomBrightness(0.15, value_range=(0.0, 1.0)),
+            layers.RandomContrast(0.15),
+            layers.GaussianNoise(0.02),
+        ],
+        name="data_augmentation",
+    )
+
+
+# ------------------------------------------------------------------ #
+# Arquitetura da CNN                                                  #
+# ------------------------------------------------------------------ #
 
 def create_cnn_model(num_classes):
     """
-    Cria uma CNN simples mas eficaz para classificação de peças.
-    Arquitetura: Conv2D -> MaxPool -> Conv2D -> MaxPool -> Flatten -> Dense -> Output
+    CNN de 3 blocos convolucionais com BatchNormalization, augmentation embutida e
+    cabeça densa com dropout. Mantém a base simples e legível.
     """
-    model = models.Sequential([
-        # Primeira camada convolucional
-        # 32 filtros de 3x3, ativação ReLU
-        layers.Conv2D(32, (3, 3), activation='relu', input_shape=(IMG_SIZE, IMG_SIZE, 1)),
-        layers.MaxPooling2D((2, 2)),
-        
-        # Segunda camada convolucional
-        layers.Conv2D(64, (3, 3), activation='relu'),
-        layers.MaxPooling2D((2, 2)),
-        
-        # Terceira camada convolucional
-        layers.Conv2D(64, (3, 3), activation='relu'),
-        layers.MaxPooling2D((2, 2)),
-        
-        # Achatar para camadas densas
-        layers.Flatten(),
-        
-        # Camada densa (fully connected)
-        layers.Dense(128, activation='relu'),
-        
-        # Dropout para evitar overfitting
-        layers.Dropout(0.5),
-        
-        # Camada de saída (softmax para classificação multiclasse)
-        layers.Dense(num_classes, activation='softmax')
-    ])
-    
-    # Compilar o modelo
+    inputs = keras.Input(shape=(IMG_SIZE, IMG_SIZE, 1))
+
+    # Augmentation como primeiras camadas (inativa na inferência)
+    x = build_augmentation()(inputs)
+
+    # Bloco 1
+    x = layers.Conv2D(32, (3, 3), activation="relu", padding="same")(x)
+    x = layers.BatchNormalization()(x)
+    x = layers.MaxPooling2D((2, 2))(x)
+
+    # Bloco 2
+    x = layers.Conv2D(64, (3, 3), activation="relu", padding="same")(x)
+    x = layers.BatchNormalization()(x)
+    x = layers.MaxPooling2D((2, 2))(x)
+
+    # Bloco 3
+    x = layers.Conv2D(128, (3, 3), activation="relu", padding="same")(x)
+    x = layers.BatchNormalization()(x)
+    x = layers.MaxPooling2D((2, 2))(x)
+
+    # Cabeça densa
+    x = layers.Flatten()(x)
+    x = layers.Dense(128, activation="relu")(x)
+    x = layers.Dropout(0.5)(x)
+    outputs = layers.Dense(num_classes, activation="softmax")(x)
+
+    model = keras.Model(inputs, outputs, name="chesstal_cnn")
     model.compile(
-        optimizer='adam',
-        loss='categorical_crossentropy',
-        metrics=['accuracy']
+        optimizer="adam",
+        loss="sparse_categorical_crossentropy",  # rótulos como inteiros (sem one-hot)
+        metrics=["accuracy"],
     )
-    
     return model
 
+
+# ------------------------------------------------------------------ #
+# Treino                                                              #
+# ------------------------------------------------------------------ #
+
 def train():
-    # 1. Carregar dados
-    X, y = load_dataset()
-    
-    if len(X) == 0:
-        print("Erro: Nenhuma imagem encontrada!")
+    # 1. Carregar os dois splits já prontos
+    X_train, y_train = load_split(TRAIN_DIR, "train")
+    X_val,   y_val   = load_split(VAL_DIR,   "val")
+
+    if len(X_train) == 0 or len(X_val) == 0:
+        print("Erro: dataset de treino ou validação vazio.")
         return
-    
-    # 2. Codificar labels
+
+    # 2. Codificar rótulos (ajustado no treino; classes idênticas no val)
     label_encoder = LabelEncoder()
-    y_encoded = label_encoder.fit_transform(y)
+    label_encoder.fit(y_train)
+    y_train_enc = label_encoder.transform(y_train)
+    y_val_enc   = label_encoder.transform(y_val)
     num_classes = len(label_encoder.classes_)
-    
-    print(f"\nClasses: {list(label_encoder.classes_)}")
-    
-    # Converter para one-hot encoding (necessário para softmax)
-    y_categorical = to_categorical(y_encoded, num_classes)
-    
-    # 3. Dividir em treino e teste
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y_categorical, test_size=0.2, random_state=42
-    )
-    
-    print(f"Treino: {len(X_train)} | Teste: {len(X_test)}")
-    
-    # 4. Criar e treinar o modelo
-    print("\n" + "="*50)
+
+    print(f"\nClasses ({num_classes}): {list(label_encoder.classes_)}")
+
+    # 3. Construir o modelo
+    print("\n" + "=" * 55)
     print("CRIANDO MODELO CNN")
-    print("="*50)
-    
+    print("=" * 55)
     model = create_cnn_model(num_classes)
     model.summary()
-    
-    print("\n" + "="*50)
+
+    # 4. Callbacks
+    callbacks = [
+        keras.callbacks.EarlyStopping(
+            monitor="val_loss", patience=8, restore_best_weights=True, verbose=1
+        ),
+        keras.callbacks.ReduceLROnPlateau(
+            monitor="val_loss", factor=0.5, patience=4, min_lr=1e-6, verbose=1
+        ),
+        keras.callbacks.ModelCheckpoint(
+            MODEL_PATH, monitor="val_loss", save_best_only=True, verbose=1
+        ),
+    ]
+
+    # 5. Treinar
+    print("\n" + "=" * 55)
     print("INICIANDO TREINAMENTO")
-    print("="*50)
-    
-    # Treinar por 20 épocas (suficiente para dataset pequeno)
-    history = model.fit(
-        X_train, y_train,
-        epochs=20,
-        batch_size=32,
-        validation_data=(X_test, y_test),
-        verbose=1
+    print("=" * 55)
+    model.fit(
+        X_train, y_train_enc,
+        epochs=EPOCHS,
+        batch_size=BATCH_SIZE,
+        validation_data=(X_val, y_val_enc),
+        callbacks=callbacks,
+        verbose=1,
     )
-    
-    # 5. Avaliar
-    print("\n" + "="*50)
-    print("AVALIAÇÃO FINAL")
-    print("="*50)
-    
-    loss, accuracy = model.evaluate(X_test, y_test, verbose=0)
-    print(f"Acurácia no Teste: {accuracy * 100:.2f}%")
-    
-    # 6. Salvar modelo e encoder
+
+    # 6. Avaliação final (melhores pesos já restaurados pelo EarlyStopping)
+    print("\n" + "=" * 55)
+    print("AVALIAÇÃO FINAL (conjunto de validação)")
+    print("=" * 55)
+    loss, accuracy = model.evaluate(X_val, y_val_enc, verbose=0)
+    print(f"Acurácia na validação: {accuracy * 100:.2f}%  (loss {loss:.4f})")
+
+    # 7. Salvar (ModelCheckpoint já salvou a melhor época; regravamos por garantia)
     model.save(MODEL_PATH)
-    print(f"\nModelo salvo em: {MODEL_PATH}")
-    
-    with open(ENCODER_PATH, 'wb') as f:
+    print(f"\nModelo salvo em : {MODEL_PATH}")
+
+    with open(ENCODER_PATH, "wb") as f:
         pickle.dump(label_encoder, f)
     print(f"Encoder salvo em: {ENCODER_PATH}")
+
 
 if __name__ == "__main__":
     train()

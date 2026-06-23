@@ -22,11 +22,12 @@ chesstal/
 ├── local/                      # Pasta 100% privada para dados de desenvolvimento local (não vai ao GitHub)
 │   ├── input/                  # Coloque as imagens dos diagramas que deseja testar aqui
 │   ├── output/                 # Saída temporária das casas fatiadas e imagens de debug
-│   └── dataset/                # Imagens organizadas usadas para treinar o modelo
+│   └── dataset/                # Dataset de treino, já dividido em train/ e val/ (uma pasta por classe)
 │
 ├── train/                      # Scripts para manutenção e retreinamento da IA
 │   ├── populate_dataset.py     # Captura diagramas de input/ e recorta para expansão do dataset
-│   └── train_cnn.py            # Treina a rede neural e salva os novos pesos do modelo
+│   ├── train_cnn.py            # Treina a rede neural e salva os novos pesos do modelo
+│   └── validate_scan.py        # Teste ponta-a-ponta: escaneia tabuleiros e imprime o FEN
 │
 ├── src/                        # Código-fonte principal da biblioteca
 │   └── chesstal/               # O pacote Python instalável
@@ -147,7 +148,9 @@ Tudo roda numa imagem reduzida (~220 px) para ser rápido (< 1,5 s mesmo nos cas
 - **Nível 2 (fallback, < 1,5 s):** disparado quando o `checker_score` indica que o Nível 1 falhou. Delega ao `BoardFinder.locate()` para localizar o tabuleiro na cena. Só aceita o resultado se o score canônico melhorar — garantia anti-regressão.
 
 ### 3. PieceRecognizer (`src/chesstal/recognizer.py`)
-Carrega o modelo Keras. Cada uma das 64 casas é redimensionada para 64×64, convertida para escala de cinza, normalizada e enviada à CNN (Rede Neural Convolucional), que devolve probabilidades para 13 classes (12 peças + casa vazia). A classe de maior probabilidade (calculada pela função **Softmax**) é a resposta.
+Carrega o modelo Keras. As 64 casas são redimensionadas para 64×64, convertidas para escala de cinza, normalizadas e classificadas em **uma única chamada em lote** (não 64 chamadas separadas), devolvendo probabilidades para 13 classes (12 peças + casa vazia). A classe de maior probabilidade (calculada pela função **Softmax**) é a resposta.
+
+O modelo distribuído foi treinado em um amplo **dataset sintético multiestilo** (dezenas de temas de tabuleiro e conjuntos de peças, incluindo diagramas impressos em preto-e-branco com casas hachuradas e tiles de baixa resolução), tornando-o robusto a estilos muito além dos tabuleiros digitais coloridos.
 
 ### 4. FenGenerator (`src/chesstal/fen_generator.py`)
 Recebe o dicionário de coordenadas e peças (ex: `{'e4': 'P', 'e5': 'p', ...}`) e gera a string FEN completa, incluindo turno ativo, direitos de roque, en passant e contadores de lances.
@@ -156,21 +159,39 @@ Recebe o dicionário de coordenadas e peças (ex: `{'e4': 'P', 'e5': 'p', ...}`)
 
 ## 📈 Treinando a IA com seus próprios Diagramas
 
-Se você encontrar estilos de diagramas que o modelo atual não reconhece bem, você pode expandir o dataset de treino:
+Se você encontrar estilos de diagramas que o modelo atual não reconhece bem, pode retreinar a CNN.
+
+### Organização do dataset
+O treinador espera o dataset **já dividido** em treino e validação, com uma pasta por classe:
+```
+local/dataset/
+├── train/   ├── val/
+│   ├── wp/  │   ├── wp/      Classes (minúsculas): wp wn wb wr wq wk
+│   ├── bk/  │   ├── bk/                           bp bn bb br bq bk
+│   └── ...  │   └── ...                           empty
+```
 
 ### 1. Capturar novas amostras
 Coloque os novos diagramas em `local/input/` e execute:
 ```bash
 uv run train/populate_dataset.py
 ```
-* **Modo Automático (`w` ou `b`):** Para diagramas na posição inicial padrão. Recorta e classifica as peças automaticamente em `local/dataset/`.
-* **Modo Manual (`m`):** Recorta todas as casas em `local/output/` para você classificar manualmente movendo-as para as subpastas corretas em `local/dataset/` (ex: `w_R`, `b_p`, `empty`).
+* **Modo Automático (`a`):** Lê diagramas na posição inicial de `local/input/Fonte Dataset-white/` (brancas embaixo) e `Fonte Dataset-black/` (pretas embaixo). Detecta a perspectiva pela pasta, fatia cada tabuleiro (ampliando imagens pequenas antes) e rotula cada casa automaticamente nas pastas de classe.
+* **Modo Manual (`m`):** Recorta todas as casas em `local/output/` para você classificar manualmente, movendo-as para as subpastas corretas.
+
+> O modelo distribuído por padrão foi treinado em um dataset sintético gerado por uma ferramenta complementar que combina temas de tabuleiro e conjuntos de peças reais — cobrindo diagramas impressos hachurados, tiles de baixa resolução, coordenadas e marcações de lance.
 
 ### 2. Retreinar o modelo
 ```bash
 uv run train/train_cnn.py
 ```
-Lê o dataset, treina uma CNN de 3 camadas por 20 épocas (divisão 80/20 treino/validação) e substitui os arquivos em `src/chesstal/models/`. Reinicie o servidor para carregar os novos pesos.
+Lê os conjuntos `train/` e `val/` já prontos e treina uma CNN de 3 blocos (com BatchNormalization e um pipeline de *data augmentation* aplicado só ao treino). O treino roda até 60 épocas com **EarlyStopping**, **ReduceLROnPlateau** e **ModelCheckpoint**, e então substitui os arquivos em `src/chesstal/models/`. Reinicie o servidor para carregar os novos pesos.
+
+### 3. Validar ponta-a-ponta (opcional)
+```bash
+uv run train/validate_scan.py
+```
+Escaneia as imagens de tabuleiro em `local/input/` e imprime o FEN e a contagem de peças — forma rápida de confirmar que não há alucinação após o retreino.
 
 ---
 

@@ -22,11 +22,12 @@ chesstal/
 ├── local/                      # 100% private developer storage (ignored by Git)
 │   ├── input/                  # Place your input board images here for local testing
 │   ├── output/                 # Temporary directory for sliced tiles and debug overlays
-│   └── dataset/                # Dataset folder containing classified piece samples
+│   └── dataset/                # Training dataset, pre-split into train/ and val/ (one folder per class)
 │
 ├── train/                      # Training & dataset population tools
 │   ├── populate_dataset.py     # Interactive tool to slice inputs and expand the dataset
-│   └── train_cnn.py            # Script to train the Keras CNN model on the dataset
+│   ├── train_cnn.py            # Script to train the Keras CNN model on the dataset
+│   └── validate_scan.py        # End-to-end sanity check: scans test boards and prints their FEN
 │
 ├── src/                        # Main library source code
 │   └── chesstal/               # The installable Python package
@@ -121,7 +122,9 @@ Fits the 8×8 grid onto the image and cuts it into 64 square tiles. Uses a two-l
 - **Level 2 (fallback, <1.5 s):** triggered when `checker_score` is below a trust threshold. Delegates to `BoardFinder.locate()` to find the board in the scene. Only adopted if the canonical score improves — so Level 2 never regresses a case that Level 1 already solved.
 
 ### 3. PieceRecognizer (`src/chesstal/recognizer.py`)
-Loads the pre-trained Keras CNN. Each of the 64 tiles is resized to 64×64, converted to grayscale, normalized, and fed to the model, which outputs probabilities for 13 classes (12 chess pieces + empty). The class with the highest Softmax probability is selected.
+Loads the pre-trained Keras CNN. The 64 tiles are resized to 64×64, converted to grayscale, normalized, and classified in a **single batched inference call** (not 64 separate calls), yielding probabilities for 13 classes (12 chess pieces + empty). The class with the highest Softmax probability is selected.
+
+The shipped model was trained on a large **multi-style synthetic dataset** (dozens of board themes and piece sets, including hatched black-and-white print diagrams and low-resolution tiles), making it robust to rendering styles far beyond the colorful digital boards.
 
 ### 4. FenGenerator (`src/chesstal/fen_generator.py`)
 Takes the dictionary of coordinates and piece codes (e.g., `{'e4': 'P', 'e5': 'p', ...}`) and outputs a complete FEN string encoding position, active color, castling rights, en passant, and move counters.
@@ -130,21 +133,39 @@ Takes the dictionary of coordinates and piece codes (e.g., `{'e4': 'P', 'e5': 'p
 
 ## 📈 Training Custom Datasets & Models
 
-If you encounter diagram styles that the default model struggles with, you can train a new CNN:
+If you encounter diagram styles that the default model struggles with, you can train a new CNN.
+
+### Dataset layout
+The trainer expects the dataset **pre-split** into training and validation sets, with one folder per class:
+```
+local/dataset/
+├── train/   ├── val/
+│   ├── wp/  │   ├── wp/      Classes (lowercase): wp wn wb wr wq wk
+│   ├── bk/  │   ├── bk/                          bp bn bb br bq bk
+│   └── ...  │   └── ...                          empty
+```
 
 ### 1. Populate the Dataset
 Place new diagram images inside `local/input/`, then run:
 ```bash
 uv run train/populate_dataset.py
 ```
-* **Automatic mode (`w` or `b`):** For diagrams in the standard starting position (white or black on bottom). Slices and sorts pieces into class folders under `local/dataset/` automatically.
-* **Manual mode (`m`):** Slices all squares into `local/output/` for you to classify by moving them into the class subfolders under `local/dataset/` (e.g. `w_R`, `b_p`, `empty`).
+* **Automatic mode (`a`):** Reads starting-position diagrams from `local/input/Fonte Dataset-white/` (white at the bottom) and `Fonte Dataset-black/` (black at the bottom). It detects the perspective from the folder, slices each board (upscaling small images first), and labels every square automatically into the class folders.
+* **Manual mode (`m`):** Slices all squares into `local/output/` for you to classify by moving them into the class subfolders.
+
+> The default shipped model was trained on a synthetic dataset produced by a companion generator that composites real board themes and piece sets — covering hatched print diagrams, low-resolution tiles, coordinates, and move-marking overlays.
 
 ### 2. Train the CNN Model
 ```bash
 uv run train/train_cnn.py
 ```
-Reads the dataset, trains a 3-layer CNN for 20 epochs (80/20 split), and overwrites the model binaries in `src/chesstal/models/`. Restart the server to load the new weights.
+Reads the pre-split `train/` and `val/` sets and trains a 3-block CNN (with BatchNormalization and a built-in data-augmentation pipeline applied to training only). Training runs up to 60 epochs with **EarlyStopping**, **ReduceLROnPlateau**, and **ModelCheckpoint**, then overwrites the model binaries in `src/chesstal/models/`. Restart the server to load the new weights.
+
+### 3. Validate End-to-End (optional)
+```bash
+uv run train/validate_scan.py
+```
+Scans the board images under `local/input/` and prints the resulting FEN and piece counts — a quick way to confirm there is no hallucination after retraining.
 
 ---
 
