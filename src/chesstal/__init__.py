@@ -8,7 +8,7 @@ from .slicer import BoardSlicer
 from .recognizer import PieceRecognizer
 from .fen_generator import FenGenerator
 
-__version__ = "1.0.0"
+__version__ = "0.1.0-alpha"
 __all__ = ["BoardSlicer", "PieceRecognizer", "FenGenerator", "scan_board_image"]
 
 def scan_board_image(

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chesstal"
-version = "1.0.0"
+version = "0.1.0-alpha"
 description = "Biblioteca Python ChessTal para escanear diagramas de xadrez e gerar código FEN. Homenagem a Mikhail Tal."
 readme = "README.md"
 authors = [
