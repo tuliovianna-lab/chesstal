@@ -58,9 +58,6 @@ MAP_BLACK = {
 # Helpers                                                             #
 # ------------------------------------------------------------------ #
 
-MIN_BOARD_PX = 640  # largura/altura mínima antes de fatiar (tiles de ~80px)
-
-
 def _list_images(folder):
     imgs = []
     for ext in ("*.png", "*.jpg", "*.jpeg", "*.webp"):
@@ -68,18 +65,8 @@ def _list_images(folder):
     return sorted(imgs)
 
 
-def _upscale_if_small(img):
-    """
-    Se a imagem-fonte for menor que MIN_BOARD_PX em qualquer dimensão, amplia
-    proporcionalmente usando Lanczos (melhor interpolador para formas geométricas
-    como hachura e contornos de peças). Imagens já grandes não são alteradas.
-    """
-    h, w = img.shape[:2]
-    if max(h, w) >= MIN_BOARD_PX:
-        return img
-    scale = MIN_BOARD_PX / max(h, w)
-    new_w, new_h = int(round(w * scale)), int(round(h * scale))
-    return cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+# Obs.: o upscale de imagens pequenas (Lanczos) agora é feito dentro do próprio
+# BoardSlicer.slice_board_from_image — não é mais necessário aqui.
 
 
 def is_dark_square(coord):
@@ -110,7 +97,6 @@ def populate_auto(images, piece_map, perspective_label, slicer):
             if src is None:
                 print("ERRO: não foi possível carregar a imagem")
                 continue
-            src = _upscale_if_small(src)
             squares = slicer.slice_board_from_image(src)
 
             # Controle de amostras para classes abundantes (peão e vazia)
@@ -172,7 +158,6 @@ def populate_manual(slicer):
             if src is None:
                 print("ERRO: não foi possível carregar a imagem")
                 continue
-            src = _upscale_if_small(src)
             squares = slicer.slice_board_from_image(src)
             diagram_folder = os.path.join(OUTPUT_DIR, diagram_name)
             os.makedirs(diagram_folder, exist_ok=True)

@@ -52,9 +52,17 @@ class PieceRecognizer:
         else:
             gray = img
         
-        # Redimensiona para 64x64
-        resized = cv2.resize(gray, (IMG_SIZE, IMG_SIZE))
-        
+        # Redimensiona para 64x64 escolhendo o interpolador certo:
+        # - ao REDUZIR (tile > 64), INTER_AREA evita serrilhado (melhor para downscale);
+        # - ao AMPLIAR (tile < 64), INTER_LANCZOS4 preserva bordas/contornos (mesma
+        #   qualidade usada no treino) — evita borrão que confunde a cor da peça.
+        h, w = gray.shape[:2]
+        if h >= IMG_SIZE and w >= IMG_SIZE:
+            interp = cv2.INTER_AREA
+        else:
+            interp = cv2.INTER_LANCZOS4
+        resized = cv2.resize(gray, (IMG_SIZE, IMG_SIZE), interpolation=interp)
+
         # Normaliza e adiciona dimensões [1, height, width, 1]
         normalized = resized.astype('float32') / 255.0
         return normalized.reshape(1, IMG_SIZE, IMG_SIZE, 1)

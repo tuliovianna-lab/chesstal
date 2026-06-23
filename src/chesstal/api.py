@@ -18,7 +18,7 @@ recognizer_instance = PieceRecognizer()
 app = FastAPI(
     title="ChessTal API",
     description="API para reconhecimento de posições de diagramas de xadrez a partir de imagens.",
-    version="1.0.0"
+    version="1.0.0b1"
 )
 
 # Configura CORS para permitir chamadas do frontend em desenvolvimento (geralmente rodando em localhost:5173)

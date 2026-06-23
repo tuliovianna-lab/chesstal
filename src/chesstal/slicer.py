@@ -24,6 +24,11 @@ from .board_finder import BoardFinder
 # localizar (cobre todos os tabuleiros recortados). Abaixo, aciona o Nível 2.
 TRUST_SCORE = 1.0
 
+# Largura/altura mínima do tabuleiro antes de fatiar. Imagens-fonte menores que isso
+# são ampliadas com Lanczos: melhora a precisão do corte do grid e entrega tiles mais
+# nítidos ao recognizer, na mesma qualidade de interpolação usada no treino.
+MIN_BOARD_PX = 640
+
 
 class BoardSlicer:
     """
@@ -140,12 +145,33 @@ class BoardSlicer:
 
         return h_lines, v_lines
 
+    def _upscale_if_small(self, img):
+        """
+        Se a imagem-fonte for menor que MIN_BOARD_PX em qualquer dimensão, amplia
+        proporcionalmente usando Lanczos (melhor interpolador para formas geométricas
+        como hachura e contornos de peças). Imagens já grandes não são alteradas.
+
+        Ampliar o tabuleiro inteiro ANTES de fatiar é melhor que ampliar cada casa
+        depois: o corte do grid fica mais preciso e os tiles chegam ao recognizer com
+        a mesma nitidez de interpolação vista no treino (evita confusão de cor de peça
+        em diagramas pequenos).
+        """
+        h, w = img.shape[:2]
+        if max(h, w) >= MIN_BOARD_PX:
+            return img
+        scale = MIN_BOARD_PX / max(h, w)
+        new_w, new_h = int(round(w * scale)), int(round(h * scale))
+        return cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+
     def slice_board_from_image(self, img):
         """
         Fatia um array de imagem OpenCV já carregado em memória em 64 tiles.
-        Útil quando o chamador já fez algum pré-processamento (ex.: upscale) antes
-        de passar a imagem — evita salvar em disco só para recarregar.
+        Útil quando o chamador já fez algum pré-processamento antes de passar a
+        imagem — evita salvar em disco só para recarregar.
         """
+        # 0. Ampliar tabuleiros pequenos (Lanczos) antes de qualquer detecção
+        img = self._upscale_if_small(img)
+
         # 1. Detectar o grid (Nível 1, com escalada para Nível 2 se preciso)
         h_lines, v_lines = self.detect_grid(img)
 
