@@ -19,8 +19,8 @@ from sklearn.preprocessing import LabelEncoder
 # Caminhos definidos de forma relativa à raiz do projeto
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATASET_DIR = os.path.join(ROOT_DIR, "local", "dataset")
-MODEL_PATH = os.path.join(ROOT_DIR, "src", "chess_scanner", "models", "modelo_cnn.keras")
-ENCODER_PATH = os.path.join(ROOT_DIR, "src", "chess_scanner", "models", "label_encoder_cnn.pkl")
+MODEL_PATH = os.path.join(ROOT_DIR, "src", "chesstal", "models", "modelo_cnn.keras")
+ENCODER_PATH = os.path.join(ROOT_DIR, "src", "chesstal", "models", "label_encoder_cnn.pkl")
 
 IMG_SIZE = 64  # CNN se beneficia de imagens maiores que SVM
 

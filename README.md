@@ -1,6 +1,8 @@
-# Chess Scanner
+# ChessTal
 
 An intelligent computer vision and machine learning (CNN) Python library that detects chess boards in images (screenshots, diagrams, etc.) and extracts their current position as a standard FEN (Forsyth-Edwards Notation) string.
+
+> **Homage to Mikhail Tal (Michail Tal):** The name of the library pays tribute to the eighth world chess champion, nicknamed *"The Magician from Riga"*. Tal was legendary for his aggressive, sharp tactical play and brilliant, intuitive sacrifices that seemed like pure magic to his opponents. Similarly, the goal of **ChessTal** is to perform the "magic" of analyzing static board images and instantly translating them into a living digital chess position.
 
 Designed to be packageable, portable, and easily integrable, this repository separates the core production library from the training pipeline and includes a sleek, modern Light Mode web testing interface.
 
@@ -28,7 +30,7 @@ chess-scanner/
 │   └── train_cnn.py            # Script to train the Keras CNN model on the dataset
 │
 ├── src/                        # Main library source code
-│   └── chess_scanner/          # The installable Python package
+│   └── chesstal/               # The installable Python package
 │       ├── __init__.py         # Entrypoint exposing high-level scan API
 │       ├── slicer.py           # Computer vision logic to detect and slice the grid
 │       ├── recognizer.py       # Keras CNN model classifier for board squares
@@ -81,7 +83,7 @@ If you are on Windows, simply double-click the **`run_app.bat`** file in the roo
 ### Option B: From the Command Line
 1. Activate your virtual environment and start the FastAPI web server:
    ```bash
-   uv run uvicorn chess_scanner.api:app --reload
+   uv run uvicorn chesstal.api:app --reload
    ```
 2. Open your web browser and navigate to: **[http://127.0.0.1:8000](http://127.0.0.1:8000)**
 
@@ -101,13 +103,13 @@ graph TD
     F --> G[Generated FEN String]
 ```
 
-### 1. Slicer (`src/chess_scanner/slicer.py`)
+### 1. Slicer (`src/chesstal/slicer.py`)
 Processes the image using OpenCV. It computes color gradient changes vertically and horizontally, looking for color alternations (the signature checkerboard pattern). It identifies the grid edges and cuts the board mathematically into 64 square tiles.
 
-### 2. Recognizer (`src/chess_scanner/recognizer.py`)
+### 2. Recognizer (`src/chesstal/recognizer.py`)
 Loads the pre-trained Convolutional Neural Network (CNN) model in Keras format. It resizes each square tile to 64x64, converts it to grayscale, normalizes it, and feeds it to the CNN to output probabilities for 13 classes (12 chess pieces + 1 empty space).
 
-### 3. FEN Generator (`src/chess_scanner/fen_generator.py`)
+### 3. FEN Generator (`src/chesstal/fen_generator.py`)
 Takes the dictionary of coordinates and pieces (e.g., `{'e4': 'P', ...}`) and outputs a standard FEN string representing the position, turn, castling rights, and en-passant state.
 
 ---
@@ -130,7 +132,7 @@ If you encounter chess diagram styles that the default model struggles to recogn
    ```bash
    uv run train/train_cnn.py
    ```
-2. The trainer will read the dataset, resize/normalize all samples, split them (80% train, 20% validation), train a 3-layer Convolutional Neural Network for 20 epochs, and automatically overwrite the model binaries inside `src/chess_scanner/models/`.
+2. The trainer will read the dataset, resize/normalize all samples, split them (80% train, 20% validation), train a 3-layer Convolutional Neural Network for 20 epochs, and automatically overwrite the model binaries inside `src/chesstal/models/`.
 3. Restart your API server to load the new weights instantly!
 
 ---

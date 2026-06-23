@@ -10,14 +10,13 @@ from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-# Importa a função principal da nossa biblioteca chess_scanner
 # Importa a função principal e o reconhecedor para instanciar globalmente na inicialização
-from chess_scanner import scan_board_image
-from chess_scanner.recognizer import PieceRecognizer
+from chesstal import scan_board_image
+from chesstal.recognizer import PieceRecognizer
 recognizer_instance = PieceRecognizer()
 
 app = FastAPI(
-    title="Chess Scanner API",
+    title="ChessTal API",
     description="API para reconhecimento de posições de diagramas de xadrez a partir de imagens.",
     version="1.0.0"
 )
@@ -45,7 +44,7 @@ def get_status():
     """
     return {
         "status": "online",
-        "message": "Chess Scanner API está pronta para receber imagens."
+        "message": "ChessTal API está pronta para receber imagens."
     }
 
 @app.post("/api/scan")

@@ -1,6 +1,7 @@
 """
-Chess Scanner - Biblioteca Python para Reconhecimento de Tabuleiros de Xadrez a partir de imagens
+ChessTal - Biblioteca Python para Reconhecimento de Tabuleiros de Xadrez a partir de imagens
 Disponibilizado sob licença MIT.
+Homenagem ao campeão mundial Mikhail Tal.
 """
 
 from .slicer import BoardSlicer

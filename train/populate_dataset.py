@@ -12,7 +12,7 @@ import cv2
 # Adiciona a pasta src ao path para carregar o pacote local da biblioteca
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT_DIR, "src"))
-from chess_scanner.slicer import BoardSlicer
+from chesstal.slicer import BoardSlicer
 
 # Caminhos locais relativos à raiz do projeto
 INPUT_DIR = os.path.join(ROOT_DIR, "local", "input")

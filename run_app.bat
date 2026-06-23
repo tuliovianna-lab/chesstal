@@ -1,9 +1,9 @@
 @echo off
-title Chess Scanner - Servidor API e Web
+title ChessTal - Servidor API e Web
 cd /d "%~dp0"
 
 echo =====================================================================
-echo           CHESS SCANNER - INICIALIZADOR SIMPLES DO SERVIDOR
+echo           CHESSTAL - INICIALIZADOR SIMPLES DO SERVIDOR
 echo =====================================================================
 echo.
 echo [1/2] Verificando ambiente virtual local (.venv)...
@@ -29,7 +29,7 @@ echo Para encerrar o servidor, feche esta janela ou aperte Ctrl+C no terminal.
 echo.
 
 :: Executa o uvicorn usando o interpretador do ambiente virtual isolado
-.venv\Scripts\python.exe -m uvicorn chess_scanner.api:app --host 127.0.0.1 --port 8000
+.venv\Scripts\python.exe -m uvicorn chesstal.api:app --host 127.0.0.1 --port 8000
 
 if not errorlevel 1 goto EOF
 echo.
