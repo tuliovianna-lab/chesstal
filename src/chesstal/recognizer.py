@@ -76,13 +76,29 @@ class PieceRecognizer:
 
     def classify_board(self, squares):
         """
-        Classifica todas as 64 casas de um tabuleiro.
+        Classifica todas as 64 casas de um tabuleiro de uma só vez.
+
+        Em vez de chamar o modelo 64 vezes (uma por casa), empilha todas as casas
+        num único lote (batch) e faz UMA chamada a model.predict. Isso é muito mais
+        rápido, pois aproveita a paralelização interna do TensorFlow — elimina o
+        gargalo de ~4s por scan. O resultado é idêntico ao do loop anterior.
         """
+        if not squares:
+            return {}
+
+        # Pré-processa cada casa ([1, 64, 64, 1]) e empilha num lote [N, 64, 64, 1]
+        batch = np.concatenate(
+            [self.preprocess(square["image"]) for square in squares], axis=0
+        )
+
+        # Uma única inferência para todas as casas
+        predictions = self.model.predict(batch, verbose=0)
+        predicted_classes = np.argmax(predictions, axis=1)
+        folder_names = self.label_encoder.inverse_transform(predicted_classes)
+
+        # Monta o dicionário {coord: código FEN}
         result = {}
-        for square in squares:
-            coord = square["id"]
-            img = square["image"]
-            piece = self.classify(img)
-            result[coord] = piece
-        
+        for square, folder_name in zip(squares, folder_names):
+            result[square["id"]] = self.folder_to_fen.get(folder_name, "")
+
         return result
