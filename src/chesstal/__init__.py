@@ -5,11 +5,12 @@ Homenagem ao campeão mundial Mikhail Tal.
 """
 
 from .slicer import BoardSlicer
+from .board_finder import BoardFinder
 from .recognizer import PieceRecognizer
 from .fen_generator import FenGenerator
 
 __version__ = "0.1.0-alpha"
-__all__ = ["BoardSlicer", "PieceRecognizer", "FenGenerator", "scan_board_image"]
+__all__ = ["BoardSlicer", "BoardFinder", "PieceRecognizer", "FenGenerator", "scan_board_image"]
 
 def scan_board_image(
     image_path: str,

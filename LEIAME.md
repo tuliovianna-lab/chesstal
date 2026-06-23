@@ -1,39 +1,39 @@
-# ChessTal - Reconhecedor de Diagramas de Xadrez
+# ChessTal — Reconhecedor de Diagramas de Xadrez
 
-Biblioteca Python profissional de visão computacional e inteligência artificial (CNN) para detectar tabuleiros de xadrez a partir de imagens de diagramas e gerar o código FEN (Forsyth-Edwards Notation) correspondente.
+Biblioteca Python profissional de visão computacional e inteligência artificial (CNN) para detectar tabuleiros de xadrez a partir de imagens — diagramas, prints de tela, posts de redes sociais — e gerar o código FEN (Forsyth-Edwards Notation) correspondente.
 
 > **Homenagem a Mikhail Tal (Michail Tal):** O nome da biblioteca homenageia o oitavo campeão mundial de xadrez, apelidado de *"O Mago de Riga"*. Tal era famoso por seu estilo de jogo tático, agressivo e repleto de sacrifícios intuitivos brilhantes que pareciam pura magia para os adversários. De forma semelhante, o objetivo da **ChessTal** é fazer a "mágica" de analisar visualmente uma imagem estática e traduzi-la instantaneamente em uma posição digital de xadrez viva.
 
-Este projeto foi reestruturado de forma modular e profissional, separando o código da biblioteca instalável, as ferramentas locais de treinamento do modelo e um frontend de testes interativo em Light Mode.
+Este projeto é estruturado de forma modular e profissional, separando o código da biblioteca instalável, as ferramentas locais de treinamento do modelo e um frontend de testes interativo em Light Mode.
 
 ---
 
 ## 🗂️ Estrutura do Projeto
 
-Para facilitar a contribuição e o entendimento da comunidade, o projeto está dividido nas seguintes pastas:
-
 ```
-chess-scanner/
+chesstal/
 ├── .gitignore                  # Configurações de arquivos ocultados no repositório do GitHub
 ├── LICENSE                     # Licença MIT
 ├── README.md                   # Documentação principal internacional (Inglês)
 ├── LEIAME.md                   # Esta documentação em Português
-├── pyproject.toml              # Especificação de empacotamento Python (pip install)
+├── pyproject.toml              # Especificação de empacotamento Python (PEP 517/621)
+├── run_app.bat                 # Atalho Windows para iniciar o servidor com um duplo clique
 │
-├── local/                      # Pasta privada para dados de desenvolvimento local (não sobe para o GitHub)
+├── local/                      # Pasta 100% privada para dados de desenvolvimento local (não vai ao GitHub)
 │   ├── input/                  # Coloque as imagens dos diagramas que deseja testar aqui
-│   ├── output/                 # Saída temporária das casas individuais fatiadas
+│   ├── output/                 # Saída temporária das casas fatiadas e imagens de debug
 │   └── dataset/                # Imagens organizadas usadas para treinar o modelo
 │
-├── train/                      # Scripts para manutenção e retreinamento da inteligência artificial
+├── train/                      # Scripts para manutenção e retreinamento da IA
 │   ├── populate_dataset.py     # Captura diagramas de input/ e recorta para expansão do dataset
-│   └── train_cnn.py            # Treina a rede neural e gera novos arquivos de pesos do modelo
+│   └── train_cnn.py            # Treina a rede neural e salva os novos pesos do modelo
 │
-├── src/                        # Código-fonte principal da aplicação
-│   └── chesstal/               # A biblioteca Python instalável em si
+├── src/                        # Código-fonte principal da biblioteca
+│   └── chesstal/               # O pacote Python instalável
 │       ├── __init__.py         # Expõe a API simplificada (ex: scan_board_image)
-│       ├── slicer.py           # Detecta o tabuleiro na imagem e fatias em 64 casas
-│       ├── recognizer.py       # Identifica a peça em cada casa usando a rede neural CNN
+│       ├── board_finder.py     # Localiza o tabuleiro em cenas compostas (prints, redes sociais)
+│       ├── slicer.py           # Ajusta o grid 8x8 e fatia o tabuleiro em 64 casas
+│       ├── recognizer.py       # Identifica a peça em cada casa usando a CNN Keras
 │       ├── fen_generator.py    # Converte as peças detectadas para a notação textual FEN
 │       ├── api.py              # Backend FastAPI para comunicação com o frontend web
 │       └── models/             # Arquivos de pesos da IA distribuídos com o pacote
@@ -41,12 +41,12 @@ chess-scanner/
 │           └── label_encoder_cnn.pkl
 │
 └── frontend/                   # Interface gráfica web de teste em TypeScript + Vite
-    ├── index.html              # Estrutura visual da página (Light Mode premium)
-    ├── package.json            # Bibliotecas JS (como chess.js e cm-chessboard)
+    ├── index.html              # Estrutura visual da página (Light Mode)
+    ├── package.json            # Bibliotecas JS (chess.js, cm-chessboard, etc.)
     ├── vite.config.ts          # Configuração do Vite para desenvolvimento local
     └── src/
         ├── main.ts             # Lógica interativa: upload, chamada de API e renderização do tabuleiro
-        └── style.css           # Estilização de alto padrão estética em Light Mode
+        └── style.css           # Estilização premium em Light Mode
 ```
 
 ---
@@ -54,18 +54,18 @@ chess-scanner/
 ## 🛠️ Como Instalar e Rodar
 
 ### Pré-requisitos
-* Python 3.10 ou superior (Recomendado gerenciar via **`uv`**)
-* Node.js v18 ou superior (para rodar o frontend de testes)
+* Python 3.10 ou superior (recomendado gerenciar via **`uv`**)
+* Node.js v18 ou superior (apenas para rodar o frontend em modo de desenvolvimento)
 
 ---
 
 ### Passo 1: Configurar a Biblioteca Python
 
-1. Na raiz do projeto, crie um ambiente virtual (isolamento de pacotes do Python) utilizando o `uv`:
+1. Na raiz do projeto, crie um ambiente virtual (isolamento de pacotes do Python) com o `uv`:
    ```bash
    uv venv
    ```
-2. Ative o ambiente virtual criado:
+2. Ative o ambiente virtual:
    * **No Windows (PowerShell):**
      ```powershell
      .venv\Scripts\activate
@@ -74,37 +74,38 @@ chess-scanner/
      ```bash
      source .venv/bin/activate
      ```
-3. Instale a biblioteca no modo de desenvolvimento/edição (`-e`) incluindo as dependências da API:
+3. Instale a biblioteca em modo de edição (`-e`), incluindo as dependências da API:
    ```bash
    uv pip install -e ".[api]"
    ```
-   *(Este comando lerá as dependências do `pyproject.toml` e instalará o TensorFlow, OpenCV, FastAPI, etc., garantindo que qualquer alteração no código seja refletida na hora).*
+   *(Instala automaticamente TensorFlow, OpenCV, NumPy, scikit-learn, SciPy, FastAPI e Uvicorn.)*
 
 ---
 
-### Passo 2: Executar o Servidor (Backend + Frontend)
+### Passo 2: Executar o Servidor (Backend + Frontend Embutido)
 
-* **No Windows (Mais fácil):**
-  Basta dar um duplo clique no arquivo **`run_app.bat`** na raiz do projeto. Ele abrirá o terminal e iniciará o servidor automaticamente na porta 8000.
-  
-* **Pelo Terminal (Todas as plataformas):**
-  Com o ambiente virtual ativado, inicie o servidor local:
+* **No Windows (mais fácil):**
+  Dê um duplo clique no arquivo **`run_app.bat`** na raiz do projeto. Ele verificará o ambiente e iniciará o servidor na porta 8000.
+
+* **Pelo Terminal (todas as plataformas):**
   ```bash
   uv run uvicorn chesstal.api:app --reload
   ```
 
-A aplicação estará rodando no endereço: **[http://127.0.0.1:8000](http://127.0.0.1:8000)**.
-*(Se você preferir ver a documentação interativa dos endpoints da API, acesse `http://127.0.0.1:8000/docs`).*
+Acesse a aplicação em: **[http://127.0.0.1:8000](http://127.0.0.1:8000)**
+*(A documentação interativa dos endpoints da API está em `http://127.0.0.1:8000/docs`.)*
 
 ---
 
-### Passo 3: Configurar e Executar o Frontend de Teste
+### Passo 3 (Opcional): Rodar o Frontend em Modo de Desenvolvimento
+
+Para trabalhar no frontend com hot-reload (atualização automática ao editar o código):
 
 1. Em um novo terminal, entre na pasta `frontend/`:
    ```bash
    cd frontend
    ```
-2. Instale as dependências JavaScript/TypeScript:
+2. Instale as dependências JavaScript:
    ```bash
    npm install
    ```
@@ -116,32 +117,60 @@ A aplicação estará rodando no endereço: **[http://127.0.0.1:8000](http://127
 
 ---
 
-## 🧠 Como Funciona a Inteligência Artificial
+## 🧠 Como Funciona — Arquitetura em Módulos
 
-A ChessTal divide a conversão de imagem em FEN em três módulos especializados localizados em `src/chesstal/`:
+```mermaid
+graph TD
+    A[Imagem de Entrada] --> B{Nível 1: BoardSlicer\najuste por gradiente}
+    B --> CS{checker_score\nalternância de cores}
+    CS -->|score ≥ limiar| D[64 Casas Recortadas]
+    CS -->|score baixo| BF[Nível 2: BoardFinder\nfiltro casado + FFT]
+    BF --> D
+    D --> E[PieceRecognizer\nCNN Keras]
+    E --> F[Dicionário de Peças]
+    F --> G[FenGenerator]
+    G --> H[String FEN]
+```
 
-1. **`slicer.py` (BoardSlicer):** Processa a imagem usando o OpenCV. Ele analisa as variações de intensidade de cor nas direções horizontal e vertical para detectar onde as cores alternam (a marca registrada do tabuleiro de xadrez) e recorta a imagem em 64 imagens menores (uma para cada casa).
-2. **`recognizer.py` (PieceRecognizer):** Utiliza uma **CNN** (Rede Neural Convolucional - rede de aprendizado profundo focada em imagens) criada no TensorFlow. Cada uma das 64 casinhas é enviada à CNN, que retorna a probabilidade da casa conter uma das 12 peças do xadrez ou estar vazia (`empty`). A classe com maior probabilidade (calculada via função **Softmax**) é selecionada.
-3. **`fen_generator.py` (FenGenerator):** Transforma a matriz de 64 peças em uma string estruturada FEN (ex: `rnbqkbnr/pppppppp/...`).
+A biblioteca é dividida em quatro módulos com responsabilidades bem definidas:
+
+### 1. BoardFinder (`src/chesstal/board_finder.py`)
+**"Onde está o tabuleiro?"** — Localiza o tabuleiro em cenas compostas (ex: um print de rede social onde o tabuleiro aparece cercado de banner, coordenadas ou texto). Usa uma abordagem em dois passos:
+- **Localização grosseira:** identifica as duas cores dominantes das casas via k-means (algoritmo de agrupamento por cores), cria um mapa de classes de cor (+1 / -1 / 0) e correlaciona com um "kernel de checkerboard" (filtro casado) usando FFT (transformada rápida de Fourier) para achar o tamanho aproximado da casa e o centro do tabuleiro.
+- **Ajuste fino:** maximiza um proxy de alternância (reduz a região candidata a 8×8 e compara as paridades) para fixar a origem e o tamanho exatos da grade.
+
+Tudo roda numa imagem reduzida (~220 px) para ser rápido (< 1,5 s mesmo nos casos mais difíceis). Expõe também o **`checker_score`** — a métrica de qualidade de alternância de cores — usada como árbitro compartilhado pelo `BoardSlicer`.
+
+### 2. BoardSlicer (`src/chesstal/slicer.py`)
+**"Como dividir em 64 casas?"** — Ajusta o grid 8×8 e recorta as casas. Usa estratégia em dois níveis:
+- **Nível 1 (rápido, ~0,01–0,05 s):** ajusta um "pente" de 9 linhas equidistantes ao perfil de gradiente de cor da imagem, restringindo a busca às bordas. Cobre qualquer tabuleiro recortado (com ou sem moldura, qualquer cor).
+- **Nível 2 (fallback, < 1,5 s):** disparado quando o `checker_score` indica que o Nível 1 falhou. Delega ao `BoardFinder.locate()` para localizar o tabuleiro na cena. Só aceita o resultado se o score canônico melhorar — garantia anti-regressão.
+
+### 3. PieceRecognizer (`src/chesstal/recognizer.py`)
+Carrega o modelo Keras. Cada uma das 64 casas é redimensionada para 64×64, convertida para escala de cinza, normalizada e enviada à CNN (Rede Neural Convolucional), que devolve probabilidades para 13 classes (12 peças + casa vazia). A classe de maior probabilidade (calculada pela função **Softmax**) é a resposta.
+
+### 4. FenGenerator (`src/chesstal/fen_generator.py`)
+Recebe o dicionário de coordenadas e peças (ex: `{'e4': 'P', 'e5': 'p', ...}`) e gera a string FEN completa, incluindo turno ativo, direitos de roque, en passant e contadores de lances.
 
 ---
 
 ## 📈 Treinando a IA com seus próprios Diagramas
 
-Se você encontrar diagramas em estilos que o modelo atual tem dificuldade em reconhecer, você pode expandir o dataset de treino:
+Se você encontrar estilos de diagramas que o modelo atual não reconhece bem, você pode expandir o dataset de treino:
 
-1. Coloque os novos diagramas na pasta `local/input/`.
-2. Execute o assistente de dataset:
-   ```bash
-   uv run train/populate_dataset.py
-   ```
-   * **Modo Automático (`w` ou `b`):** Use se as imagens forem diagramas na posição inicial (com brancas ou pretas na parte inferior). Ele recortará e moverá as peças para as pastas correspondentes da classe automaticamente.
-   * **Modo Manual (`m`):** Recortará todas as casas e as salvará em `local/output/` para você classificá-las movendo manualmente para as pastas dentro de `local/dataset/`.
-3. Após organizar as novas imagens em `local/dataset/`, re-treine a CNN:
-   ```bash
-   uv run train/train_cnn.py
-   ```
-   Este script lerá as novas imagens, atualizará a rede neural e substituirá os arquivos em `src/chesstal/models/` com os novos pesos otimizados.
+### 1. Capturar novas amostras
+Coloque os novos diagramas em `local/input/` e execute:
+```bash
+uv run train/populate_dataset.py
+```
+* **Modo Automático (`w` ou `b`):** Para diagramas na posição inicial padrão. Recorta e classifica as peças automaticamente em `local/dataset/`.
+* **Modo Manual (`m`):** Recorta todas as casas em `local/output/` para você classificar manualmente movendo-as para as subpastas corretas em `local/dataset/` (ex: `w_R`, `b_p`, `empty`).
+
+### 2. Retreinar o modelo
+```bash
+uv run train/train_cnn.py
+```
+Lê o dataset, treina uma CNN de 3 camadas por 20 épocas (divisão 80/20 treino/validação) e substitui os arquivos em `src/chesstal/models/`. Reinicie o servidor para carregar os novos pesos.
 
 ---
 
