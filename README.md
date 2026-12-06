@@ -6,6 +6,8 @@ An intelligent computer vision and machine learning (CNN) Python library that de
 
 Designed to be packageable, portable, and easily integrable, this repository separates the core production library from the training pipeline and includes a sleek, modern Light Mode web testing interface.
 
+> 🤗 **The trained model is also on Hugging Face:** [tuliovianna/chess-diagram-to-fen](https://huggingface.co/tuliovianna/chess-diagram-to-fen) — the ONNX file, the class list and a detailed model card (architecture, training data, per-class accuracy).
+
 ---
 
 ## 🗂️ Project Structure

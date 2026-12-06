@@ -6,6 +6,8 @@ Biblioteca Python profissional de visão computacional e inteligência artificia
 
 Este projeto é estruturado de forma modular e profissional, separando o código da biblioteca instalável, as ferramentas locais de treinamento do modelo e um frontend de testes interativo em Light Mode.
 
+> 🤗 **O modelo treinado também está no Hugging Face** (a principal plataforma de modelos de IA abertos): [tuliovianna/chess-diagram-to-fen](https://huggingface.co/tuliovianna/chess-diagram-to-fen), com o arquivo ONNX, a lista de classes e um *model card* detalhado em inglês (arquitetura, dados de treino, acurácia por classe).
+
 ---
 
 ## 🗂️ Estrutura do Projeto
