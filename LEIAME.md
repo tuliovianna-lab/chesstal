@@ -27,6 +27,7 @@ chesstal/
 ├── train/                      # Scripts para manutenção e retreinamento da IA
 │   ├── populate_dataset.py     # Captura diagramas de input/ e recorta para expansão do dataset
 │   ├── train_cnn.py            # Treina a rede neural e salva os novos pesos do modelo
+│   ├── export_onnx.py          # Converte o modelo Keras para ONNX (o train_cnn.py já o chama no fim)
 │   └── validate_scan.py        # Teste ponta-a-ponta: escaneia tabuleiros e imprime o FEN
 │
 ├── src/                        # Código-fonte principal da biblioteca
@@ -34,12 +35,14 @@ chesstal/
 │       ├── __init__.py         # Expõe a API simplificada (ex: scan_board_image)
 │       ├── board_finder.py     # Localiza o tabuleiro em cenas compostas (prints, redes sociais)
 │       ├── slicer.py           # Ajusta o grid 8x8 e fatia o tabuleiro em 64 casas
-│       ├── recognizer.py       # Identifica a peça em cada casa usando a CNN Keras
+│       ├── recognizer.py       # Identifica a peça em cada casa com a CNN, rodando no ONNX Runtime
 │       ├── fen_generator.py    # Converte as peças detectadas para a notação textual FEN
 │       ├── api.py              # Backend FastAPI para comunicação com o frontend web
 │       └── models/             # Arquivos de pesos da IA distribuídos com o pacote
-│           ├── modelo_cnn.keras
-│           └── label_encoder_cnn.pkl
+│           ├── modelo_cnn.onnx        # Modelo usado pela biblioteca (ONNX Runtime)
+│           ├── classes_cnn.json       # Nomes das classes, na ordem das saídas do modelo
+│           ├── modelo_cnn.keras       # Modelo-fonte do treino (não vai no pacote instalado)
+│           └── label_encoder_cnn.pkl  # Codificador de classes do treino (não vai no pacote)
 │
 └── frontend/                   # Interface gráfica web de teste em TypeScript + Vite
     ├── index.html              # Estrutura visual da página (Light Mode)
@@ -79,7 +82,7 @@ chesstal/
    ```bash
    uv pip install -e ".[api]"
    ```
-   *(Instala automaticamente TensorFlow, OpenCV, NumPy, scikit-learn, SciPy, FastAPI e Uvicorn.)*
+   *(Instala ONNX Runtime, OpenCV, NumPy, SciPy, FastAPI e Uvicorn. O TensorFlow **não** é necessário para usar a biblioteca — só para retreinar; veja mais abaixo.)*
 
 ---
 
@@ -127,7 +130,7 @@ graph TD
     CS -->|score ≥ limiar| D[64 Casas Recortadas]
     CS -->|score baixo| BF[Nível 2: BoardFinder\nfiltro casado + FFT]
     BF --> D
-    D --> E[PieceRecognizer\nCNN Keras]
+    D --> E[PieceRecognizer\nCNN no ONNX Runtime]
     E --> F[Dicionário de Peças]
     F --> G[FenGenerator]
     G --> H[String FEN]
@@ -148,7 +151,7 @@ Tudo roda numa imagem reduzida (~220 px) para ser rápido (< 1,5 s mesmo nos cas
 - **Nível 2 (fallback, < 1,5 s):** disparado quando o `checker_score` indica que o Nível 1 falhou. Delega ao `BoardFinder.locate()` para localizar o tabuleiro na cena. Só aceita o resultado se o score canônico melhorar — garantia anti-regressão.
 
 ### 3. PieceRecognizer (`src/chesstal/recognizer.py`)
-Carrega o modelo Keras. As 64 casas são redimensionadas para 64×64, convertidas para escala de cinza, normalizadas e classificadas em **uma única chamada em lote** (não 64 chamadas separadas), devolvendo probabilidades para 13 classes (12 peças + casa vazia). A classe de maior probabilidade (calculada pela função **Softmax**) é a resposta.
+Carrega a CNN no formato ONNX (formato padrão de modelos, que roda em qualquer linguagem) e a executa com o **ONNX Runtime** (motor de inferência leve — sem TensorFlow na hora de usar). As 64 casas são redimensionadas para 64×64, convertidas para escala de cinza, normalizadas e classificadas em **uma única chamada em lote** (não 64 chamadas separadas), devolvendo probabilidades para 13 classes (12 peças + casa vazia). A classe de maior probabilidade (calculada pela função **Softmax**) é a resposta.
 
 O modelo distribuído foi treinado em um amplo **dataset sintético multiestilo** (dezenas de temas de tabuleiro e conjuntos de peças, incluindo diagramas impressos em preto-e-branco com casas hachuradas e tiles de baixa resolução), tornando-o robusto a estilos muito além dos tabuleiros digitais coloridos.
 
@@ -182,10 +185,12 @@ uv run train/populate_dataset.py
 > O modelo distribuído por padrão foi treinado em um dataset sintético gerado por uma ferramenta complementar que combina temas de tabuleiro e conjuntos de peças reais — cobrindo diagramas impressos hachurados, tiles de baixa resolução, coordenadas e marcações de lance.
 
 ### 2. Retreinar o modelo
+O treino precisa das dependências extras `train` (TensorFlow, scikit-learn e tf2onnx):
 ```bash
+uv sync --extra train
 uv run train/train_cnn.py
 ```
-Lê os conjuntos `train/` e `val/` já prontos e treina uma CNN de 3 blocos (com BatchNormalization e um pipeline de *data augmentation* aplicado só ao treino). O treino roda até 60 épocas com **EarlyStopping**, **ReduceLROnPlateau** e **ModelCheckpoint**, e então substitui os arquivos em `src/chesstal/models/`. Reinicie o servidor para carregar os novos pesos.
+Lê os conjuntos `train/` e `val/` já prontos e treina uma CNN de 3 blocos (com BatchNormalization e um pipeline de *data augmentation* aplicado só ao treino). O treino roda até 60 épocas com **EarlyStopping**, **ReduceLROnPlateau** e **ModelCheckpoint**, e então substitui os arquivos em `src/chesstal/models/` e roda sozinho o `train/export_onnx.py`, que converte o modelo Keras para `modelo_cnn.onnx` e confere que os dois dão as mesmas respostas. Reinicie o servidor para carregar os novos pesos.
 
 ### 3. Validar ponta-a-ponta (opcional)
 ```bash

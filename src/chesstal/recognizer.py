@@ -1,19 +1,24 @@
 """
 MÓDULO: Reconhecedor de Peças (CNN)
 Carrega o modelo treinado e classifica imagens de casas individuais.
+
+O modelo roda no ONNX Runtime (motor de inferência leve). O TensorFlow só é
+necessário para treinar; depois do treino, `train/export_onnx.py` converte o
+modelo Keras para o arquivo .onnx carregado aqui.
 """
+
+import json
+import os
 
 import cv2
 import numpy as np
-import pickle
-import os
-import tensorflow as tf
+import onnxruntime as ort
 
 # === CONFIGURAÇÕES ===
 # Carrega os modelos a partir do subdiretório 'models' dentro do próprio pacote da biblioteca
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_PATH = os.path.join(BASE_DIR, "models", "modelo_cnn.keras")
-ENCODER_PATH = os.path.join(BASE_DIR, "models", "label_encoder_cnn.pkl")
+MODEL_PATH = os.path.join(BASE_DIR, "models", "modelo_cnn.onnx")
+CLASSES_PATH = os.path.join(BASE_DIR, "models", "classes_cnn.json")
 IMG_SIZE = 64
 
 class PieceRecognizer:
@@ -31,16 +36,25 @@ class PieceRecognizer:
             "empty": ""
         }
         
-        # Carrega o modelo CNN
+        # Carrega o modelo CNN (formato ONNX)
         if not os.path.exists(MODEL_PATH):
-            raise FileNotFoundError("Modelo não encontrado. Rode train_cnn.py primeiro.")
+            raise FileNotFoundError(
+                "Modelo não encontrado. Rode train_cnn.py e depois train/export_onnx.py."
+            )
         
-        self.model = tf.keras.models.load_model(MODEL_PATH)
+        self.session = ort.InferenceSession(MODEL_PATH, providers=["CPUExecutionProvider"])
+        self.input_name = self.session.get_inputs()[0].name
         
-        with open(ENCODER_PATH, 'rb') as f:
-            self.label_encoder = pickle.load(f)
+        # Lista de classes na ordem das saídas do modelo (índice -> nome da pasta)
+        with open(CLASSES_PATH, encoding="utf-8") as f:
+            self.classes = json.load(f)
         
-        print(f"Reconhecedor CNN carregado. Classes: {list(self.label_encoder.classes_)}")
+        print(f"Reconhecedor CNN carregado. Classes: {self.classes}")
+
+    def _predict(self, batch):
+        """Roda o modelo num lote [N, 64, 64, 1] e devolve o nome da classe de cada item."""
+        probabilities = self.session.run(None, {self.input_name: batch})[0]
+        return [self.classes[i] for i in np.argmax(probabilities, axis=1)]
 
     def preprocess(self, img):
         """
@@ -74,12 +88,7 @@ class PieceRecognizer:
         """
         features = self.preprocess(img)
         
-        # CNN retorna probabilidades para cada classe
-        predictions = self.model.predict(features, verbose=0)
-        predicted_class = np.argmax(predictions[0])
-        
-        # Decodifica
-        folder_name = self.label_encoder.inverse_transform([predicted_class])[0]
+        folder_name = self._predict(features)[0]
         fen_code = self.folder_to_fen.get(folder_name, "")
         
         return fen_code
@@ -89,8 +98,8 @@ class PieceRecognizer:
         Classifica todas as 64 casas de um tabuleiro de uma só vez.
 
         Em vez de chamar o modelo 64 vezes (uma por casa), empilha todas as casas
-        num único lote (batch) e faz UMA chamada a model.predict. Isso é muito mais
-        rápido, pois aproveita a paralelização interna do TensorFlow — elimina o
+        num único lote (batch) e faz UMA chamada a o modelo. Isso é muito mais
+        rápido, pois aproveita a paralelização interna do motor de inferência — elimina o
         gargalo de ~4s por scan. O resultado é idêntico ao do loop anterior.
         """
         if not squares:
@@ -102,9 +111,7 @@ class PieceRecognizer:
         )
 
         # Uma única inferência para todas as casas
-        predictions = self.model.predict(batch, verbose=0)
-        predicted_classes = np.argmax(predictions, axis=1)
-        folder_names = self.label_encoder.inverse_transform(predicted_classes)
+        folder_names = self._predict(batch)
 
         # Monta o dicionário {coord: código FEN}
         result = {}

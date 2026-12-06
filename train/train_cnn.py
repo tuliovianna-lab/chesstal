@@ -14,6 +14,10 @@ Novidades desta versão:
   aprendizado em platô) e ModelCheckpoint (salva a melhor época).
 - BatchNormalization entre blocos convolucionais (estabiliza e acelera o treino).
 - Idioma moderno do Keras 3: `keras.Input(shape=...)` em vez de `input_shape=`.
+- Ao final, chama `export_onnx.py`, que converte o modelo para ONNX (o formato que a
+  biblioteca usa em produção, sem TensorFlow).
+
+Requer os extras de treino: `uv sync --extra train`.
 """
 
 import os
@@ -24,6 +28,8 @@ import pickle
 import keras
 from keras import layers
 from sklearn.preprocessing import LabelEncoder
+
+from export_onnx import main as export_onnx  # mesmo diretório (train/)
 
 # === CONFIGURAÇÕES ===
 ROOT_DIR     = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -230,6 +236,10 @@ def train():
     with open(ENCODER_PATH, "wb") as f:
         pickle.dump(label_encoder, f)
     print(f"Encoder salvo em: {ENCODER_PATH}")
+
+    # 8. Converter para ONNX: é esse arquivo (e não o .keras) que a biblioteca carrega
+    print("\nExportando para ONNX...")
+    export_onnx()
 
 
 if __name__ == "__main__":

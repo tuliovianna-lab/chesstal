@@ -20,10 +20,9 @@ classifiers = [
 ]
 requires-python = ">=3.10"
 dependencies = [
-    "tensorflow>=2.16.0",
+    "onnxruntime>=1.17.0",
     "opencv-python>=4.6.0",
     "numpy>=1.22.0",
-    "scikit-learn>=1.0.0",
     "scipy>=1.8.0"
 ]
 
@@ -33,10 +32,17 @@ api = [
     "uvicorn>=0.20.0",
     "python-multipart>=0.0.5"
 ]
+# Só para quem for RETREINAR a CNN e exportar o modelo para ONNX
+train = [
+    "tensorflow>=2.16.0",
+    "scikit-learn>=1.0.0",
+    "tf2onnx>=1.16.0",
+    "onnx>=1.15.0"
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
 # Garante que os arquivos do modelo e encoder sejam incluídos na instalação do pacote
-"chesstal" = ["models/*.keras", "models/*.pkl"]
+"chesstal" = ["models/*.onnx", "models/*.json"]

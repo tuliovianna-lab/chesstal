@@ -27,6 +27,7 @@ chesstal/
 ├── train/                      # Training & dataset population tools
 │   ├── populate_dataset.py     # Interactive tool to slice inputs and expand the dataset
 │   ├── train_cnn.py            # Script to train the Keras CNN model on the dataset
+│   ├── export_onnx.py          # Converts the trained Keras model to ONNX (run automatically by train_cnn.py)
 │   └── validate_scan.py        # End-to-end sanity check: scans test boards and prints their FEN
 │
 ├── src/                        # Main library source code
@@ -34,12 +35,14 @@ chesstal/
 │       ├── __init__.py         # Entrypoint exposing high-level scan API
 │       ├── board_finder.py     # Locates the board in composite scenes (social posts, screenshots)
 │       ├── slicer.py           # Fits the 8x8 grid and slices the board into 64 square tiles
-│       ├── recognizer.py       # Keras CNN classifier for each square (13 classes)
+│       ├── recognizer.py       # CNN classifier for each square (13 classes), run with ONNX Runtime
 │       ├── fen_generator.py    # Converts the classified board state into a FEN string
 │       ├── api.py              # FastAPI server serving the endpoints & frontend app
 │       └── models/             # Pre-trained model binaries shipped with the package
-│           ├── modelo_cnn.keras
-│           └── label_encoder_cnn.pkl
+│           ├── modelo_cnn.onnx        # Model used by the library (ONNX Runtime)
+│           ├── classes_cnn.json       # Class names, in the model's output order
+│           ├── modelo_cnn.keras       # Training-side source model (not shipped in the package)
+│           └── label_encoder_cnn.pkl  # Training-side class encoder (not shipped in the package)
 │
 └── frontend/                   # Interactive TypeScript + Vite web test client
     ├── index.html              # Main HTML structure (Light Mode)
@@ -70,7 +73,7 @@ Install in editable mode, including the API dependencies:
 ```bash
 uv pip install -e ".[api]"
 ```
-*(This automatically installs TensorFlow, OpenCV, NumPy, scikit-learn, SciPy, FastAPI, and Uvicorn.)*
+*(This installs ONNX Runtime, OpenCV, NumPy, SciPy, FastAPI, and Uvicorn. TensorFlow is **not** needed to use the library — only to retrain it; see below.)*
 
 ---
 
@@ -101,7 +104,7 @@ graph TD
     CS -->|score ≥ threshold| D[64 Square Tiles]
     CS -->|score too low| BF[Level 2: BoardFinder\ncheckerboard filter + FFT]
     BF --> D
-    D --> E[PieceRecognizer\nKeras CNN]
+    D --> E[PieceRecognizer\nCNN on ONNX Runtime]
     E --> F[Board Dictionary]
     F --> G[FenGenerator]
     G --> H[FEN String]
@@ -122,7 +125,7 @@ Fits the 8×8 grid onto the image and cuts it into 64 square tiles. Uses a two-l
 - **Level 2 (fallback, <1.5 s):** triggered when `checker_score` is below a trust threshold. Delegates to `BoardFinder.locate()` to find the board in the scene. Only adopted if the canonical score improves — so Level 2 never regresses a case that Level 1 already solved.
 
 ### 3. PieceRecognizer (`src/chesstal/recognizer.py`)
-Loads the pre-trained Keras CNN. The 64 tiles are resized to 64×64, converted to grayscale, normalized, and classified in a **single batched inference call** (not 64 separate calls), yielding probabilities for 13 classes (12 chess pieces + empty). The class with the highest Softmax probability is selected.
+Loads the pre-trained CNN in ONNX format and runs it with **ONNX Runtime** (a lightweight inference engine — no TensorFlow at runtime). The 64 tiles are resized to 64×64, converted to grayscale, normalized, and classified in a **single batched inference call** (not 64 separate calls), yielding probabilities for 13 classes (12 chess pieces + empty). The class with the highest Softmax probability is selected.
 
 The shipped model was trained on a large **multi-style synthetic dataset** (dozens of board themes and piece sets, including hatched black-and-white print diagrams and low-resolution tiles), making it robust to rendering styles far beyond the colorful digital boards.
 
@@ -156,10 +159,12 @@ uv run train/populate_dataset.py
 > The default shipped model was trained on a synthetic dataset produced by a companion generator that composites real board themes and piece sets — covering hatched print diagrams, low-resolution tiles, coordinates, and move-marking overlays.
 
 ### 2. Train the CNN Model
+Training needs the extra `train` dependencies (TensorFlow, scikit-learn, tf2onnx):
 ```bash
+uv sync --extra train
 uv run train/train_cnn.py
 ```
-Reads the pre-split `train/` and `val/` sets and trains a 3-block CNN (with BatchNormalization and a built-in data-augmentation pipeline applied to training only). Training runs up to 60 epochs with **EarlyStopping**, **ReduceLROnPlateau**, and **ModelCheckpoint**, then overwrites the model binaries in `src/chesstal/models/`. Restart the server to load the new weights.
+Reads the pre-split `train/` and `val/` sets and trains a 3-block CNN (with BatchNormalization and a built-in data-augmentation pipeline applied to training only). Training runs up to 60 epochs with **EarlyStopping**, **ReduceLROnPlateau**, and **ModelCheckpoint**, then overwrites the model binaries in `src/chesstal/models/` and automatically runs `train/export_onnx.py`, which converts the Keras model to `modelo_cnn.onnx` and checks that both give the same predictions. Restart the server to load the new weights.
 
 ### 3. Validate End-to-End (optional)
 ```bash
